@@ -34,13 +34,16 @@ module.exports = c.wrap(async (q, r) => {
       const mk = Number(b.markup ?? 5);
       const list = await c.digi('price-list', { cmd: 'prepaid', username: E.DIGIFLAZZ_USER, sign: c.md5(E.DIGIFLAZZ_USER + E.DIGIFLAZZ_KEY + 'pricelist') });
       if (!Array.isArray(list)) return r.status(502).json({ error: 'Respon supplier tidak valid', detail: list });
-      let n = 0;
+      const ex = {}; (await c.hall('products')).forEach(p => (ex[p.sku] = p));
+      const rows = []; let n = 0;
       for (const i of list.filter(x => x.category === 'Games' && x.buyer_product_status && x.seller_product_status)) {
-        const ex = await c.hget('products', i.buyer_sku_code);
-        if (ex) { ex.cost = i.price; await c.hset('products', ex.sku, ex); }
-        else { n++; await c.hset('products', i.buyer_sku_code, { sku: i.buyer_sku_code, game: i.brand, name: i.product_name, cost: i.price, price: Math.ceil(i.price * (1 + mk / 100)), active: true }); }
+        let p = ex[i.buyer_sku_code];
+        if (p) p.cost = i.price;
+        else { n++; p = { sku: i.buyer_sku_code, game: i.brand, name: i.product_name, cost: i.price, price: Math.ceil(i.price * (1 + mk / 100)), active: true }; }
+        rows.push(i.buyer_sku_code, JSON.stringify(p));
       }
-      return r.json({ added: n });
+      for (let k = 0; k < rows.length; k += 200) await c.R('HSET', 'products', ...rows.slice(k, k + 200));
+      return r.json({ added: n, total: rows.length / 2 });
     }
     case 'sessions': return r.json((await c.hall('chatmeta')).sort((x, y) => y.updated - x.updated).slice(0, 100));
     case 'chat': {
