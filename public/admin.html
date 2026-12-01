@@ -36,7 +36,7 @@ async function login(){const d=await api('login','POST',{user:$('u').value,pass:
   if(!d.token)return alert(d.error);T=sessionStorage.t=d.token;start()}
 function start(){$('login').style.display='none';$('app').style.display='block';loadO();loadP();pollS();pollC()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')});
+  document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.querySelector('div#'+b.dataset.t).classList.add('on')});
 async function loadO(){const d=await api('orders');if(!Array.isArray(d))return;
   $('ot').innerHTML='<tr><th>ID<th>Produk<th>Tujuan<th>Harga<th>Status<th>SN/Log<th></tr>'+d.map(o=>
    `<tr><td>${o.id}<td>${esc(o.name)}<td>${esc(o.target)}<td>${rp(o.price)}<td class="${o.status==='SUCCESS'?'ok':o.status==='FAILED'?'bad':''}">${o.status}<td>${esc(o.sn||o.log||'')}<td>${['FAILED','PENDING','PAID'].includes(o.status)?`<button onclick="retry('${o.id}')">Proses ulang</button>`:''}</tr>`).join('')}
