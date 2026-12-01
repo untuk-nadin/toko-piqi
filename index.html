@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TopUp Store</title>
+<style>
+:root{--bg:#0f1220;--card:#1a1f36;--ac:#7c5cff;--tx:#eef;--mu:#9aa}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:18px 5%;font-weight:700;font-size:20px;background:var(--card)}
+main{max-width:900px;margin:20px auto;padding:0 16px}
+.games,.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.c{background:var(--card);border:2px solid transparent;border-radius:12px;padding:14px;cursor:pointer}
+.c.on{border-color:var(--ac)}.c small{color:var(--mu);display:block;margin-top:4px}
+input,button{padding:12px;border-radius:10px;border:0;font-size:15px}
+input{background:var(--card);color:var(--tx);width:100%;margin:6px 0}
+button{background:var(--ac);color:#fff;cursor:pointer;font-weight:600}
+h3{margin:22px 0 8px}#res{background:var(--card);padding:14px;border-radius:12px;margin-top:14px;display:none}
+#chatBtn{position:fixed;right:18px;bottom:18px;border-radius:50px;padding:14px 20px}
+#chat{position:fixed;right:18px;bottom:76px;width:310px;max-width:calc(100vw - 36px);background:var(--card);border-radius:14px;display:none;flex-direction:column;box-shadow:0 8px 30px #0008}
+#msgs{height:300px;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+.m{padding:8px 11px;border-radius:12px;max-width:80%;font-size:14px;word-break:break-word}
+.m.user{background:var(--ac);align-self:flex-end}.m.admin{background:#2a3050;align-self:flex-start}
+#chat form{display:flex;gap:6px;padding:8px}#chat input{margin:0}
+</style></head><body>
+<header>🎮 TopUp Store</header>
+<main>
+<h3>1. Pilih Game</h3><div class="games" id="games"></div>
+<h3>2. Masukkan ID</h3>
+<input id="uid" placeholder="User ID / Nomor tujuan"><input id="zid" placeholder="Zone ID (jika ada)">
+<h3>3. Pilih Nominal</h3><div class="items" id="items"><small>Pilih game dulu</small></div>
+<br><button id="buy" style="width:100%">Beli Sekarang</button>
+<div id="res"></div>
+</main>
+<button id="chatBtn">💬 Chat</button>
+<div id="chat"><div id="msgs"></div><form id="cf"><input id="ci" placeholder="Tulis pesan..." autocomplete="off"><button>Kirim</button></form></div>
+<script>
+const $=id=>document.getElementById(id),rp=n=>'Rp'+n.toLocaleString('id-ID');
+const J=(u,m='GET',b)=>fetch(u,{method:m,headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(r=>r.json().then(d=>({ok:r.ok,d})));
+let P=[],sku=null;
+J('/api/products').then(({d})=>{P=Array.isArray(d)?d:[];
+  const g=[...new Set(P.map(p=>p.game))];
+  if(!g.length)$('games').innerHTML='<small>Belum ada produk. Admin: buka /admin.html lalu isi produk.</small>';
+  g.forEach(n=>{const e=document.createElement('div');e.className='c';e.textContent=n;e.onclick=()=>{
+    sku=null;document.querySelectorAll('#games .c').forEach(x=>x.classList.toggle('on',x===e));
+    $('items').innerHTML='';P.filter(p=>p.game===n).forEach(p=>{const i=document.createElement('div');i.className='c';
+      i.innerHTML=`${p.name}<small>${rp(p.price)}</small>`;i.onclick=()=>{sku=p.sku;
+        document.querySelectorAll('#items .c').forEach(x=>x.classList.toggle('on',x===i))};$('items').append(i)})};
+    $('games').append(e)})});
+$('buy').onclick=async()=>{
+  if(!sku||!$('uid').value)return alert('Lengkapi game, ID, dan nominal');
+  const {ok,d}=await J('/api/orders','POST',{sku,userId:$('uid').value,zoneId:$('zid').value});
+  if(!ok)return alert(d.error);
+  if(d.payUrl)location.href=d.payUrl;
+  else{$('res').style.display='block';$('res').textContent='Memproses...';await J('/api/orders?pay='+d.id,'POST');track(d.id)}};
+function track(id){
+  $('res').style.display='block';
+  const t=async()=>{const {d:o}=await J('/api/orders?id='+id);if(!o.status)return;
+    const s={UNPAID:'Menunggu pembayaran',PAID:'Dibayar, memproses...',PROCESSING:'Memproses top up...',PENDING:'Menunggu supplier...',SUCCESS:'✅ Berhasil',FAILED:'❌ Gagal, hubungi admin via chat'}[o.status];
+    $('res').innerHTML=`<b>${o.id}</b><br>${o.name} → ${o.target}<br>${rp(o.price)}<br><b>${s}</b>${o.sn?'<br>SN: '+o.sn:''}`;
+    if(!['SUCCESS','FAILED'].includes(o.status))setTimeout(t,4000)};t()}
+const q=new URLSearchParams(location.search).get('order');if(q)track(q);
+// live chat (polling)
+const sid=localStorage.sid||(localStorage.sid='c'+Math.random().toString(36).slice(2,12));
+let nxt=0,open=false;
+const add=m=>{const e=document.createElement('div');e.className='m '+m.from;e.textContent=m.text;$('msgs').append(e);$('msgs').scrollTop=1e9};
+async function poll(){if(open){try{const {d}=await J(`/api/chat?sid=${sid}&from=${nxt}`);if(d.msgs){d.msgs.forEach(add);nxt=d.next}}catch{}}setTimeout(poll,3000)}
+$('chatBtn').onclick=()=>{open=!open;$('chat').style.display=open?'flex':'none'};poll();
+$('cf').onsubmit=async e=>{e.preventDefault();const t=$('ci').value.trim();if(!t)return;$('ci').value='';
+  await J('/api/chat?sid='+sid,'POST',{text:t})};
+</script></body></html>
